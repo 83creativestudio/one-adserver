@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+release_entry="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/$(basename "${BASH_SOURCE[0]}")"
+release_args=("$@")
 
 # Commit, push and deploy ONE. Adserver to its existing ONE Control site.
 # Use --yes only when every file shown by git status is intended for the commit.
@@ -24,6 +26,16 @@ origin=$(git remote get-url origin)
 if [[ $origin != https://github.com/83creativestudio/one-adserver.git && $origin != git@github.com:83creativestudio/one-adserver.git ]]; then
   printf 'Git origin does not point to 83creativestudio/one-adserver.\n' >&2
   exit 1
+fi
+
+if [[ ${ONE_DISK_REPORT_ENTRY:-} != "$release_entry" ]]; then
+  report_root="$(git -C "$(dirname "$release_entry")" rev-parse --show-toplevel)"
+  exec python3 "$report_root/scripts/release-disk-report.py" --mac "$report_root" \
+    --target "$remote" \
+    --server "$site_root" \
+    --server "/var/lib/docker/volumes/one-adserver_database/_data" \
+    --server "/var/lib/docker/volumes/one-adserver_uploads/_data" \
+    -- bash "$release_entry" "${release_args[@]}"
 fi
 
 printf 'Checking the target server...\n'
