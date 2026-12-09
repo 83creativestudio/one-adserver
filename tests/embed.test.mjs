@@ -10,7 +10,7 @@ test('screen selection supports combinations and an exclusive all-devices option
   assert.deepEqual(normalizeScreens(['mobile'], []), ['all']);
   assert.deepEqual(normalizeScreens(['desktop', 'tablet'], ['desktop', 'tablet', 'mobile']), ['all']);
   assert.match(websiteTag('placement', 'https://ads.example', ['mobile', 'tablet']), /data-one-device="mobile,tablet"/);
-  assert.match(websiteTag('placement', 'https://ads.example', ['all']), /ad\.js\?v=3/);
+  assert.match(websiteTag('placement', 'https://ads.example', ['all']), /ad\.js\?v=4/);
 });
 
 test('copy uses the clipboard API and falls back when permission is denied', async () => {

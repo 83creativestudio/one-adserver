@@ -32,7 +32,7 @@
     "chance": "^1.1.13",
     "date-fns": "^4.1.0",
     "emoji-picker-react": "^4.16.1",
-    "i18next": "^25.6.3",
+    "i18next": "26.3.4",
     "lodash": "^4.17.21",
     "mariadb": "^3.5.4",
     "moment": "^2.30.1",

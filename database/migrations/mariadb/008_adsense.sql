@@ -1,0 +1,4 @@
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS adsense_client VARCHAR(32) NOT NULL DEFAULT '';
+ALTER TABLE placements ADD COLUMN IF NOT EXISTS source_mode VARCHAR(10) NOT NULL DEFAULT 'banner' CHECK(source_mode IN ('banner','adsense','rotate'));
+ALTER TABLE placements ADD COLUMN IF NOT EXISTS adsense_slot VARCHAR(32) NOT NULL DEFAULT '';
+ALTER TABLE placements ADD COLUMN IF NOT EXISTS adsense_share INT NOT NULL DEFAULT 50 CHECK(adsense_share BETWEEN 0 AND 100);

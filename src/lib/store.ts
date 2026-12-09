@@ -12,8 +12,8 @@ export function db() {
 
 const fields: Record<Resource, string[]> = {
   advertisers: ["name", "contact_email"],
-  properties: ["name", "kind", "domain"],
-  placements: ["property_id", "name", "width", "height"],
+  properties: ["name", "kind", "domain", "adsense_client"],
+  placements: ["property_id", "name", "width", "height", "source_mode", "adsense_slot", "adsense_share"],
   campaigns: ["advertiser_id", "name", "status", "start_at", "end_at", "daily_cap", "priority", "pacing"],
   creatives: ["campaign_id", "name", "image_url", "target_url", "width", "height"],
 };
@@ -33,6 +33,12 @@ async function savePlacements(tx: Transaction, campaignId: string, value: unknow
   for (const id of ids) await tx.prepare('INSERT INTO campaign_placements (campaign_id,placement_id) VALUES (?,?)').run(campaignId,id);
 }
 
+async function validatePlacementSource(tx: Transaction, data: Record<string, unknown>) {
+  const property = await tx.prepare('SELECT kind,adsense_client FROM properties WHERE id=?').get(String(data.property_id)) as {kind:string;adsense_client:string}|undefined;
+  if (!property) throw new Error('Choose an existing website or app');
+  if (data.source_mode !== 'banner' && (property.kind !== 'website' || !property.adsense_client)) throw new Error('Configure an AdSense publisher ID on the website first');
+}
+
 export async function create(resource: Resource, input: Record<string, unknown>) {
   const allowed = fields[resource];
   const values = allowed.map((field) => input[field] ?? defaultValue(field));
@@ -41,6 +47,7 @@ export async function create(resource: Resource, input: Record<string, unknown>)
   const created_at = new Date().toISOString();
   return db().transaction(async tx => {
     await tx.prepare(`INSERT INTO ${resource} (id, ${allowed.join(", ")}, created_at) VALUES (${["?", ...allowed.map(() => "?"), "?"].join(", ")})`).run(id, ...values as (string | number)[], created_at);
+    if (resource === 'placements') await validatePlacementSource(tx, Object.fromEntries(allowed.map((field, i) => [field, values[i]])));
     if (resource === 'campaigns') await savePlacements(tx,id,input.placement_ids ?? []);
     return tx.prepare(`SELECT * FROM ${resource} WHERE id=?`).get(id);
   });
@@ -53,6 +60,11 @@ export async function update(resource: Resource, id: string, input: Record<strin
     const current = await tx.prepare(`SELECT * FROM ${resource} WHERE id=?${tx.provider === 'mariadb' ? ' FOR UPDATE' : ''}`).get(id) as Record<string, unknown> | undefined;
     if (!current) return null;
     validate(resource, { ...current, ...input });
+    if (resource === 'placements') await validatePlacementSource(tx, { ...current, ...input });
+    if (resource === 'properties' && (input.adsense_client === '' || input.kind === 'app')) {
+      const googlePlacement = await tx.prepare("SELECT id FROM placements WHERE property_id=? AND source_mode<>'banner' LIMIT 1").get(id);
+      if (googlePlacement) throw new Error("Switch this website’s placements to ONE banners before removing AdSense");
+    }
     if (allowed.length) await tx.prepare(`UPDATE ${resource} SET ${allowed.map((field) => `${field}=?`).join(", ")} WHERE id=?`).run(...allowed.map((field) => input[field]) as (string | number)[], id);
     if (resource === 'campaigns' && 'placement_ids' in input) await savePlacements(tx,id,input.placement_ids);
     return tx.prepare(`SELECT * FROM ${resource} WHERE id=?`).get(id);
@@ -69,24 +81,38 @@ function defaultValue(field: string): string | number {
   if (field === "pacing") return "asap";
   if (field === "status") return "active";
   if (field === "kind") return "website";
+  if (field === "source_mode") return "banner";
+  if (field === "adsense_share") return 50;
   return "";
 }
 
 function validate(resource: Resource, data: Record<string, unknown>) {
   for (const field of fields[resource]) {
-    if (["width", "height", "daily_cap", "priority"].includes(field)) continue;
+    if (["width", "height", "daily_cap", "priority", "adsense_share"].includes(field)) continue;
     if (typeof data[field] !== "string") throw new Error(`${field} must be text`);
     const max = field.endsWith("_id") ? 36 : field.endsWith("_url") ? 2048 : field.endsWith("_at") ? 10 : 255;
     if (String(data[field]).length > max) throw new Error(`${field} must be at most ${max} characters`);
   }
   if (!String(data.name || "").trim()) throw new Error("Name is required");
-  for (const field of ["width", "height", "daily_cap", "priority"]) {
-    if (field in data && (!Number.isInteger(Number(data[field])) || Number(data[field]) > 2147483647 || Number(data[field]) < (field === "priority" ? 1 : 0))) throw new Error(`${field} must be a valid number`);
+  for (const field of ["width", "height", "daily_cap", "priority", "adsense_share"]) {
+    if (field in data && (!Number.isInteger(Number(data[field])) || Number(data[field]) > (field === "adsense_share" ? 100 : 2147483647) || Number(data[field]) < (field === "priority" ? 1 : 0))) throw new Error(`${field} must be a valid number`);
   }
   if (resource === "placements" || resource === "creatives") {
     if (Number(data.width) < 1 || Number(data.height) < 1) throw new Error("Width and height must be positive");
   }
-  if (resource === "properties" && !["website", "app"].includes(String(data.kind))) throw new Error("Invalid property type");
+  if (resource === "properties") {
+    if (!["website", "app"].includes(String(data.kind))) throw new Error("Invalid property type");
+    if (data.adsense_client) {
+      if (data.kind !== "website") throw new Error("AdSense is available only for websites");
+      if (!/^ca-pub-\d{16}$/.test(String(data.adsense_client))) throw new Error("AdSense publisher ID must look like ca-pub-1234567890123456");
+      if (!/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,63}$/i.test(String(data.domain))) throw new Error("Set the website domain before enabling AdSense");
+    }
+  }
+  if (resource === "placements") {
+    if (!["banner", "adsense", "rotate"].includes(String(data.source_mode))) throw new Error("Invalid ad source");
+    if (data.source_mode !== "banner" && !/^\d{6,20}$/.test(String(data.adsense_slot))) throw new Error("Enter a valid AdSense ad unit ID");
+    if (data.source_mode === "rotate" && (Number(data.adsense_share) < 1 || Number(data.adsense_share) > 99)) throw new Error("AdSense rotation share must be 1–99%");
+  }
   if (resource === "campaigns") {
     if (!["asap", "even"].includes(String(data.pacing))) throw new Error("Invalid pacing");
     for (const field of ["start_at", "end_at"]) if (data[field] && (!/^\d{4}-\d{2}-\d{2}$/.test(String(data[field])) || !Number.isFinite(Date.parse(String(data[field]))) || new Date(String(data[field])).toISOString().slice(0,10) !== data[field])) throw new Error("Invalid campaign date");

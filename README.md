@@ -48,6 +48,12 @@ GET https://YOUR_ADSERVER_HOST/api/serve?placement=PLACEMENT_ID
 
 The JSON response includes the image URL, click URL, impression URL, and dimensions. For native apps, render the image, request the impression URL only after the image is shown, and open the click URL after a tap. An empty placement returns `{ "ad": null }`.
 
+## AdSense on website placements
+
+Add the approved website under **Websites & apps**, set its domain, and enter its AdSense publisher ID (`ca-pub-…`). In **Placements**, choose **ONE banner only**, **Google AdSense only**, or **Rotate ONE / AdSense**. For Google modes, enter the numeric ad unit ID (`data-ad-slot`) and, for rotation, the AdSense percentage. Create a Google display ad unit sized for the placement, then copy the new website tag from **Placements → Integration**. Replace older tags on that website; the new tag loads `/ad.js?v=4` and enables Google delivery. Selection happens once per eligible slot load, with no timed refresh or hiding of a loaded Google ad to swap sources. If the ONE side of a rotating placement has no eligible banner, AdSense is used as the fallback.
+
+The AdSense unit is inserted into the publisher webpage, not an iframe, and ONE does not wrap its clicks or count its impressions. Review Google performance in AdSense. Each site must be approved in that publisher's AdSense account, publish the correct `ads.txt`, and use appropriate consent handling. Do not use this website integration for native app placements; use AdMob for native apps. The JSON endpoint without `tag=4` continues to provide ONE image banners for existing integrations. Google Auto ads may not work correctly when code is inserted dynamically through an ad server; use manual display ad units for these placements.
+
 ## Delivery rules and security
 
 Eligible creatives must match the placement dimensions. Campaigns must be active, inside their optional start/end dates, and under the daily impression cap. Eligible creatives are selected randomly with weights from their campaign priority (1–10). Delivery events are stored immediately; dashboard and report snapshots may lag by about a minute.
