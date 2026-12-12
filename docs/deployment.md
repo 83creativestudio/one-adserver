@@ -4,13 +4,26 @@ The production domain is `https://adserver.onedigital.com.cy/`. The repository i
 
 ## One-command releases
 
-Run this in the local repository:
+Staging is a separate Docker Compose project with its own MariaDB and uploads volumes. It is reachable only at `127.0.0.1:3018` on the existing server; the production domain remains `https://adserver.onedigital.com.cy` on port 3017. There is no public staging domain. The deploy branch is `main` and the only buildable component is the Next.js app. The database is migrated, not rebuilt.
+
+Run these commands from the local repository:
 
 ```sh
-./scripts/release.sh "Describe this release"
+git add <only-the-intended-files>
+./scripts/release.sh --dry-run
+./scripts/release.sh --staging "Describe this release"
+./scripts/release.sh --production
 ```
 
-The default SSH target is `root@49.13.84.162`, the host used for the other ONE Control deployments. Override it with `ADSERVER_DEPLOY_SSH=user@host` if the server changes. The script runs local tests and TypeScript checking, shows all pending files for confirmation, commits and pushes `main`, deploys the exact pushed commit, backs up a running database and uploads, builds the containers, migrates, starts the app, switches the domain's Nginx vhost and checks the public health endpoint. Use `--yes` before the commit message only for an unattended release where all pending files should be committed.
+`--staging` is the default. `--production` is an explicit, separate action: it first verifies the exact pushed commit in private staging, then promotes the same Docker image. It never builds a second image. Only files already staged with Git are committed; unstaged and untracked files are listed but excluded. A message is required when the index contains changes. Push is a normal, non-force push. The script verifies that `origin/main` equals the commit it deploys. `--yes` skips only the local staged-file confirmation. The default SSH target is `root@49.13.84.162`; set `ADSERVER_DEPLOY_SSH` to change it.
+
+The host builds from `git archive` of the pushed commit in a per-run directory under `staging/tmp/deploy-runs`. The local Mac has no Docker installation, so this existing setup does not support an off-server container build. A dedicated Buildx builder named `one-adserver` isolates the app build cache. App input changes, including `src`, `public`, database migrations, the Dockerfile, Compose file and package lockfile, trigger a build. Documentation-only changes reuse the previous image. The staging run has per-run build context and a private staging `.env`; the temporary context is removed on success or failure. A killed run is removed by scheduled cleanup after 24 hours.
+
+The server serializes deploys and cleanup with `/var/www/one-control-sites/adserver.onedigital.com.cy/private/.adserver-deploy.lock`. Staging must pass `/api/health` before promotion. Before production migration, the script backs up MariaDB and uploads under `backups/`. If production health fails, it restarts the previous image and retains that backup. Database migrations remain forward-only; a migration that is not backward compatible may require restoring the backup during recovery. Never run `docker compose down -v` on live data.
+
+The release command installs `/etc/cron.d/one-adserver-cleanup` after the first healthy staging deployment. It checks both environments every 15 minutes using the same cleanup rules as post-release cleanup. Each environment keeps the active app image plus two previous successful releases on staging or five on production. `.keep` pins, active symlink targets, all releases under 24 hours old, unverified paths, database files, uploads, backups and secrets are protected. Only project-labeled Docker images and the dedicated Buildx builder are cleaned; no host-wide Docker prune runs. The script reports folder sizes as estimates and filesystem free space separately, before and after cleanup. Run `python3 scripts/release-retention.py staging` or `production` without `--apply` for a dry run.
+
+The existing host-wide `/etc/cron.d/orion-disk-monitor` already checks the root filesystem every 15 minutes and emails `83creativestudio@gmail.com` below 40 GiB free (critical below 20 GiB). This site, Docker and their volumes all use that filesystem. No duplicate alert is installed. Docker JSON logs are capped at 10 MiB × 3 files per service; the existing `/etc/logrotate.d/nginx` rotates this site's Nginx error log daily. Database records, uploads and backups can still grow legitimately and need separate monitoring and retention policies.
 
 The source, database and secrets live under `/var/www/one-control-sites/adserver.onedigital.com.cy/app`, outside the site's `public` directory. Nginx serves the domain by proxying to the app on loopback port 3017; `public` remains the ONE Control document root and ACME challenge path. Keeping the application outside `public` prevents a future static web-server configuration from serving its `.env`, source or database files.
 
