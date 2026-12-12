@@ -3,11 +3,6 @@ services:
   db:
     image: mariadb:11.4
     restart: unless-stopped
-    logging:
-      driver: json-file
-      options:
-        max-size: 10m
-        max-file: '3'
     environment:
       MARIADB_DATABASE: one_adserver
       MARIADB_USER: one_adserver
@@ -22,7 +17,7 @@ services:
       retries: 15
   migrate:
     build: .
-    image: ${ADSERVER_IMAGE:-one-adserver:local}
+    image: one-adserver:local
     environment: &database-env
       DB_PROVIDER: mariadb
       DB_HOST: db
@@ -36,7 +31,7 @@ services:
         condition: service_healthy
     restart: 'no'
   app:
-    image: ${ADSERVER_IMAGE:-one-adserver:local}
+    image: one-adserver:local
     restart: unless-stopped
     environment:
       <<: *database-env
