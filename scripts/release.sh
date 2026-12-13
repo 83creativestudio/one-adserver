@@ -47,6 +47,7 @@ test -f /etc/nginx/conf.d/one-control/adserver.onedigital.com.cy.conf
 test -f /etc/letsencrypt/live/adserver.onedigital.com.cy/fullchain.pem
 for program in git docker curl nginx openssl flock; do command -v "$program" >/dev/null; done
 docker compose version >/dev/null
+docker buildx version >/dev/null
 if [[ -d $site_root/app ]]; then
   test -d "$site_root/app/.git"
   test "$(git -C "$site_root/app" branch --show-current)" = main
@@ -137,7 +138,14 @@ if docker compose ps --status running --services | grep -Fxq db; then
 fi
 
 git merge --ff-only "$commit"
-docker compose build migrate < /dev/null
+previous=''
+app=$(docker compose ps -q app)
+if [[ -n "$app" ]]; then previous=$(docker inspect --format '{{.Image}}' "$app"); fi
+builder=one-adserver-release
+if ! docker buildx inspect "$builder" >/dev/null 2>&1; then
+  docker buildx create --name "$builder" --driver docker-container --driver-opt default-load=true
+fi
+docker compose build --builder "$builder" migrate < /dev/null
 docker compose up -d db < /dev/null
 # Old app versions do not write rollups; stop writes only for the one-time backfill.
 versions=$(docker compose exec -T db sh -c 'mariadb -N -s -u "$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE" -e "SELECT version FROM schema_migrations"' < /dev/null)
@@ -164,4 +172,8 @@ if ! curl --fail --silent --show-error --retry-all-errors --retry 6 --retry-dela
   exit 1
 fi
 printf 'Deployment healthy: %s (%s)\n' "$domain" "$commit"
+if ! bash scripts/cleanup-release-docker.sh "$previous" < /dev/null; then
+  echo 'Deployment is healthy but Docker cleanup failed.' >&2
+  exit 1
+fi
 REMOTE_DEPLOY
