@@ -52,3 +52,50 @@ test('website tag renders a Google unit in the page without ONE click or impress
   vm.runInNewContext(source,context);
   assert.equal(requests.length,1);
 });
+
+test('an unfilled Google turn shows a ONE banner and tracks it only after the image loads', async () => {
+  const requests=[], pixels=[], observers=[], created=[];
+  const slot={dataset:{onePlacement:'rotating-placement'},children:[],appendChild(node){this.children.push(node)}};
+  const google={provider:'adsense',client:'ca-pub-1234567890123456',slot:'1234567890',width:300,height:250};
+  const banner={provider:'one',name:'Backup',width:300,height:250,imageUrl:'https://ads.example/banner.png',impressionUrl:'https://ads.example/impression',clickUrl:'https://ads.example/click'};
+  const window={matchMedia:()=>({matches:false,addEventListener(){}})};
+  const document={currentScript:{src:'https://ads.example/ad.js?v=4'},querySelectorAll:()=>[slot],querySelector:()=>null,head:{appendChild(){}},createElement(tag){const node={tag,style:{},dataset:{},children:[],appendChild(child){this.children.push(child)},remove(){slot.children=slot.children.filter(child=>child!==this)}};created.push(node);return node}};
+  const MutationObserver=class{constructor(callback){this.callback=callback;observers.push(this)}observe(){}disconnect(){}};
+  const context={URL,encodeURIComponent,window,document,MutationObserver,Image:function(){return {set src(value){pixels.push(value)}}},fetch:async url=>{requests.push(url);return {json:async()=>({ad:requests.length===1?google:banner})}}};
+  vm.runInNewContext(readFileSync(new URL('../public/ad.js',import.meta.url),'utf8'),context);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(requests.length,1);
+  const unit=slot.children[0];
+  unit.dataset.adStatus='unfilled';
+  observers[0].callback();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(requests.length,2);
+  assert.doesNotMatch(requests[1],/tag=4/);
+  assert.equal(slot.children[0],unit);
+  assert.equal(pixels.length,0);
+  // The backup image is loaded off-document, then swapped into the slot.
+  assert.equal(slot.children.length,1);
+  created.find(node=>node.tag==='img').onload();
+  assert.equal(slot.children.length,1);
+  assert.equal(slot.children[0].tag,'a');
+  assert.equal(slot.children[0].children[0].src,banner.imageUrl);
+  assert.deepEqual(pixels,[banner.impressionUrl]);
+});
+
+test('an unfilled Google-only placement collapses when no ONE banner is available', async () => {
+  const observers=[];
+  const slot={dataset:{onePlacement:'google-only'},children:[],appendChild(node){this.children.push(node)}};
+  const window={matchMedia:()=>({matches:false,addEventListener(){}})};
+  const document={currentScript:{src:'https://ads.example/ad.js?v=4'},querySelectorAll:()=>[slot],querySelector:()=>null,head:{appendChild(){}},createElement(tag){return {tag,style:{},dataset:{},remove(){slot.children=slot.children.filter(child=>child!==this)}}}};
+  const MutationObserver=class{constructor(callback){this.callback=callback;observers.push(this)}observe(){}disconnect(){}};
+  let count=0;
+  const context={URL,encodeURIComponent,window,document,MutationObserver,fetch:async()=>({json:async()=>({ad:++count===1?{provider:'adsense',client:'ca-pub-1234567890123456',slot:'1234567890',width:300,height:250}:null})})};
+  vm.runInNewContext(readFileSync(new URL('../public/ad.js',import.meta.url),'utf8'),context);
+  await new Promise(resolve=>setImmediate(resolve));
+  slot.children[0].dataset.adStatus='unfilled';
+  observers[0].callback();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(count,2);
+  assert.equal(slot.hidden,true);
+  assert.equal(slot.children.length,0);
+});
