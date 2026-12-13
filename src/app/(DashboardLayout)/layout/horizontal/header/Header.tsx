@@ -20,25 +20,22 @@ import Navigation from '../../vertical/header/Navigation';
 import Logo from '../../shared/logo/Logo';
 
 
+const AppBarStyled = styled(AppBar)(({ theme }) => ({
+  background: theme.palette.background.paper,
+  justifyContent: 'center',
+  backdropFilter: 'blur(4px)',
+
+  [theme.breakpoints.up('lg')]: {
+    minHeight: config.topbarHeight,
+  },
+}));
+const ToolbarStyled = styled(Toolbar)(({ theme }) => ({ margin: '0 auto', width: '100%', color: `${theme.palette.text.secondary} !important`, }));
+
 const Header = () => {
   const lgDown = useMediaQuery((theme: Theme) => theme.breakpoints.down('lg'));
   const lgUp = useMediaQuery((theme: Theme) => theme.breakpoints.up('lg'));
 
   const { isLayout, setIsMobileSidebar, isMobileSidebar, activeMode, setActiveMode } = React.useContext(CustomizerContext);
-
-  const TopbarHeight = config.topbarHeight;
-
-
-  const AppBarStyled = styled(AppBar)(({ theme }) => ({
-    background: theme.palette.background.paper,
-    justifyContent: 'center',
-    backdropFilter: 'blur(4px)',
-
-    [theme.breakpoints.up('lg')]: {
-      minHeight: TopbarHeight,
-    },
-  }));
-  const ToolbarStyled = styled(Toolbar)(({ theme }) => ({ margin: '0 auto', width: '100%', color: `${theme.palette.text.secondary} !important`, }));
 
   return (
     <AppBarStyled position="sticky" color="default" elevation={8}>

@@ -5,6 +5,11 @@ import sharp from 'sharp';
 import { db } from './store.ts';
 
 const MAX_BYTES = 5 * 1024 * 1024;
+// User uploads live on runtime storage and are never bundled with the app.
+function uploadDirectory() {
+  return resolve(/* turbopackIgnore: true */ process.env.UPLOAD_DIR || 'data/uploads');
+}
+
 export async function saveAsset(file: File) {
   if (!file.size || file.size > MAX_BYTES) throw new Error('Upload an image no larger than 5 MB');
   const bytes = Buffer.from(await file.arrayBuffer());
@@ -22,7 +27,7 @@ export async function saveAsset(file: File) {
   if (data.length > 10 * 1024 * 1024) throw new Error('Processed image is too large');
   const id = randomUUID();
   const storedName = `${id}.${extension}`;
-  const directory = resolve(process.env.UPLOAD_DIR || 'data/uploads');
+  const directory = uploadDirectory();
   await mkdir(directory,{recursive:true});
   const path = resolve(directory,storedName);
   await writeFile(path,data,{flag:'wx',mode:0o640});
@@ -36,6 +41,6 @@ export async function readAsset(id: string) {
   if (!/^[a-f0-9-]{36}$/.test(id)) return null;
   const row = await db().prepare('SELECT * FROM assets WHERE id=?').get(id);
   if (!row || basename(row.stored_name) !== row.stored_name) return null;
-  try { return {bytes: await readFile(resolve(process.env.UPLOAD_DIR || 'data/uploads',row.stored_name)),contentType:row.content_type}; }
+  try { return {bytes: await readFile(resolve(uploadDirectory(), row.stored_name)),contentType:row.content_type}; }
   catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null; throw error; }
 }

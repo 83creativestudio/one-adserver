@@ -10,7 +10,7 @@ import ListItemText from '@mui/material/ListItemText';
 import { Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
-import { styled, useTheme } from '@mui/material/styles';
+import { useTheme } from '@mui/material/styles';
 
 import { useTranslation } from 'react-i18next';
 import { CustomizerContext } from "@/app/context/customizerContext";
@@ -51,7 +51,7 @@ export default function NavItem({ item, level, pathDirect, hideMenu, onClick }: 
   const itemIcon =
     level > 1 ? <Icon stroke={1.5} size="1rem" /> : <Icon stroke={1.5} size="1.3rem" />;
 
-  const ListItemStyled = styled(ListItemButton)(() => ({
+  const itemStyles = {
     whiteSpace: 'nowrap',
     marginBottom: '2px',
     padding: '8px 10px',
@@ -74,12 +74,12 @@ export default function NavItem({ item, level, pathDirect, hideMenu, onClick }: 
         color: 'white',
       },
     },
-  }));
+  } as const;
 
   return (
     <List component="li" disablePadding key={item?.id && item.title}>
       <Link href={item.href}>
-        <ListItemStyled
+        <ListItemButton sx={itemStyles}
 
           disabled={item?.disabled}
           selected={pathDirect === item?.href}
@@ -115,7 +115,7 @@ export default function NavItem({ item, level, pathDirect, hideMenu, onClick }: 
               label={item?.chip}
             />
           )}
-        </ListItemStyled>
+        </ListItemButton>
       </Link>
     </List>
   );

@@ -7,7 +7,6 @@ import Box from '@mui/material/Box';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
-import { styled } from '@mui/material/styles';
 
 import { CustomizerContext } from "@/app/context/customizerContext";
 // custom imports
@@ -40,23 +39,15 @@ const NavCollapse = ({ menu, level, pathWithoutLastPart, pathDirect, hideMenu }:
   const Icon = menu.icon;
   const theme = useTheme();
   const pathname = usePathname();
-  const [open, setOpen] = React.useState(false);
+  const open = menu.children?.some((item: NavGroupProps) => item.href === pathname);
   const { isBorderRadius } = useContext(CustomizerContext);
 
 
   const menuIcon =
     level > 1 ? <Icon stroke={1.5} size="1rem" /> : <Icon stroke={1.5} size="1.1rem" />;
 
-  React.useEffect(() => {
-    setOpen(false);
-    menu.children.forEach((item: any) => {
-      if (item.href === pathname) {
-        setOpen(true);
-      }
-    });
-  }, [pathname, menu.children]);
 
-  const ListItemStyled = styled(ListItemButton)(() => ({
+  const itemStyles = {
     width: 'auto',
     padding: '5px 10px',
     position: 'relative',
@@ -74,9 +65,9 @@ const NavCollapse = ({ menu, level, pathWithoutLastPart, pathDirect, hideMenu }:
           : theme.palette.primary.light,
     },
     '&:hover > .SubNav': { display: 'block' },
-  }));
+  } as const;
 
-  const ListSubMenu = styled((props: any) => <Box {...props} />)(() => ({
+  const submenuStyles = {
     display: 'none',
     position: 'absolute',
     top: level > 1 ? `0px` : '35px',
@@ -86,13 +77,7 @@ const NavCollapse = ({ menu, level, pathWithoutLastPart, pathDirect, hideMenu }:
     color: theme.palette.text.primary,
     boxShadow: theme.shadows[8],
     backgroundColor: theme.palette.background.paper,
-  }));
-
-  const listItemProps: {
-    component: string;
-  } = {
-    component: 'li',
-  };
+  } as const;
 
   // If Menu has Children
   const submenus = menu.children?.map((item: any) => {
@@ -122,8 +107,8 @@ const NavCollapse = ({ menu, level, pathWithoutLastPart, pathDirect, hideMenu }:
 
   return (
     <React.Fragment key={menu.id}>
-      <ListItemStyled
-        {...listItemProps}
+      <ListItemButton sx={itemStyles}
+        component="li"
         selected={pathWithoutLastPart === menu.href}
         className={open ? 'selected' : ''}
       >
@@ -140,10 +125,10 @@ const NavCollapse = ({ menu, level, pathWithoutLastPart, pathDirect, hideMenu }:
           {menu.title}
         </ListItemText>
         <IconChevronDown size="1rem" />
-        <ListSubMenu component={"ul"} className="SubNav">
+        <Box sx={submenuStyles} component="ul" className="SubNav">
           {submenus}
-        </ListSubMenu>
-      </ListItemStyled>
+        </Box>
+      </ListItemButton>
     </React.Fragment>
   );
 };

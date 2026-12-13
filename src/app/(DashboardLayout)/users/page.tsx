@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert, Box, Button, Card, CardContent, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, Stack, TextField, Typography } from '@mui/material';
 
@@ -16,14 +16,28 @@ export default function UsersPage() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  async function refresh() {
-    const [usersResponse, meResponse] = await Promise.all([fetch('/api/admin/users', { cache: 'no-store' }), fetch('/api/auth/me', { cache: 'no-store' })]);
+  const fetchUsers = useCallback(async (signal?: AbortSignal) => {
+    const [usersResponse, meResponse] = await Promise.all([fetch('/api/admin/users', { cache: 'no-store', signal }), fetch('/api/auth/me', { cache: 'no-store', signal })]);
     if (usersResponse.status === 401 || meResponse.status === 401) { router.push('/login'); return; }
     if (!usersResponse.ok || !meResponse.ok) throw new Error('Could not load users');
-    setItems((await usersResponse.json()).items);
-    setMe((await meResponse.json()).user.id);
+    const [users, me] = await Promise.all([usersResponse.json(), meResponse.json()]);
+    return { users, me };
+  }, [router]);
+  function displayUsers(result: { users: { items: User[] }; me: { user: { id: string } } } | undefined) {
+    if (!result) return;
+    const { users, me } = result;
+    setItems(users.items);
+    setMe(me.user.id);
   }
-  useEffect(() => { refresh().catch(e => setError(e.message)).finally(() => setLoading(false)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    fetchUsers(signal)
+      .then(result => { if (!signal.aborted) displayUsers(result); })
+      .catch(e => { if (!signal.aborted) setError(e.message); })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [fetchUsers]);
   function add() { setEditing(null); setUsername(''); setPassword(''); setError(''); setOpen(true); }
   function edit(user: User) { setEditing(user); setUsername(user.username); setPassword(''); setError(''); setOpen(true); }
   async function save(event: React.FormEvent) {
@@ -38,7 +52,7 @@ export default function UsersPage() {
       if (!response.ok) throw new Error(data.error || 'Could not save user');
       setOpen(false); setPassword('');
       if (editing?.id === me && changedPassword) { router.push('/login'); router.refresh(); return; }
-      await refresh();
+      displayUsers(await fetchUsers());
       setNotice(editing ? 'User updated.' : 'User created.');
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not save user'); }
     finally { setBusy(false); }

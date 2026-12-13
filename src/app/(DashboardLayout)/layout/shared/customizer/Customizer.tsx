@@ -33,6 +33,19 @@ interface colors {
   bgColor: string;
   disp?: string;
 }
+const StyledBox = styled(Box)<BoxProps>(({ theme }) => ({
+  boxShadow: theme.shadows[8],
+  padding: "20px",
+  cursor: "pointer",
+  justifyContent: "center",
+  display: "flex",
+  transition: "0.1s ease-in",
+  border: "1px solid rgba(145, 158, 171, 0.12)",
+  "&:hover": {
+    transform: "scale(1.05)",
+  },
+}));
+
 const Customizer: FC = () => {
   const [showDrawer, setShowDrawer] = useState(false);
   const {
@@ -54,19 +67,6 @@ const Customizer: FC = () => {
     setActiveTheme
   } = useContext(CustomizerContext);
 
-
-  const StyledBox = styled(Box)<BoxProps>(({ theme }) => ({
-    boxShadow: theme.shadows[8],
-    padding: "20px",
-    cursor: "pointer",
-    justifyContent: "center",
-    display: "flex",
-    transition: "0.1s ease-in",
-    border: "1px solid rgba(145, 158, 171, 0.12)",
-    "&:hover": {
-      transform: "scale(1.05)",
-    },
-  }));
 
   const addAttributeToBody = (cvalue: any) => {
     document.body.setAttribute("data-color-theme", cvalue);

@@ -11,7 +11,7 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import { Theme } from '@mui/material/styles';
 import useMediaQuery from '@mui/material/useMediaQuery';
-import { styled, useTheme } from '@mui/material/styles';
+import { useTheme } from '@mui/material/styles';
 
 // custom imports
 import NavItem from '../NavItem';
@@ -42,22 +42,27 @@ interface NavCollapseProps {
 }
 
 // FC Component For Dropdown Menu
-export default function NavCollapse({
+export default function NavCollapse(props: NavCollapseProps) {
+  const pathname = usePathname();
+  return <CollapsibleMenu key={pathname} {...props} pathname={pathname} />;
+}
+
+function CollapsibleMenu({
+  pathname,
   menu,
   level,
   pathWithoutLastPart,
   pathDirect,
   hideMenu,
   onClick
-}: NavCollapseProps) {
+}: NavCollapseProps & { pathname: string }) {
   const lgDown = useMediaQuery((theme: Theme) => theme.breakpoints.down("lg"));
   const { isBorderRadius } = useContext(CustomizerContext);
 
   const Icon = menu?.icon;
   const theme = useTheme();
-  const pathname = usePathname();
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => menu.children?.some((item: NavGroupProps) => item.href === pathname) ?? false);
   const menuIcon =
     level > 1 ? <Icon stroke={1.5} size="1rem" /> : <Icon stroke={1.5} size="1.3rem" />;
 
@@ -65,17 +70,8 @@ export default function NavCollapse({
     setOpen(!open);
   };
 
-  // menu collapse for sub-levels
-  React.useEffect(() => {
-    setOpen(false);
-    menu?.children?.forEach((item: any) => {
-      if (item?.href === pathname) {
-        setOpen(true);
-      }
-    });
-  }, [pathname, menu.children]);
 
-  const ListItemStyled = styled(ListItemButton)(() => ({
+  const itemStyles = {
     marginBottom: '2px',
     padding: '8px 10px',
     paddingLeft: hideMenu ? '10px' : level > 2 ? `${level * 15}px` : '10px',
@@ -94,7 +90,7 @@ export default function NavCollapse({
           ? theme.palette.primary.main
           : theme.palette.text.secondary,
     borderRadius: `${isBorderRadius}px`,
-  }));
+  } as const;
 
   // If Menu has Children
   const submenus = menu.children?.map((item: any) => {
@@ -126,7 +122,7 @@ export default function NavCollapse({
 
   return (
     <>
-      <ListItemStyled
+      <ListItemButton sx={itemStyles}
         onClick={handleClick}
         selected={pathWithoutLastPart === menu.href}
         key={menu?.id}
@@ -148,7 +144,7 @@ export default function NavCollapse({
         ) : (
           <IconChevronUp size="1rem" />
         )}
-      </ListItemStyled>
+      </ListItemButton>
       <Collapse in={open} timeout="auto">
         {submenus}
       </Collapse>

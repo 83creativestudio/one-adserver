@@ -23,7 +23,8 @@ export function createDatabase(env = process.env) {
     if (!connectionPromise) connectionPromise = (async () => {
       if (provider === 'sqlite') {
         const { DatabaseSync } = await import('node:sqlite');
-        const path = resolve(env.DATABASE_PATH || 'data/one-adserver.sqlite');
+        // SQLite data is created at runtime outside the deployment bundle.
+        const path = resolve(/* turbopackIgnore: true */ env.DATABASE_PATH || 'data/one-adserver.sqlite');
         mkdirSync(dirname(path), { recursive: true });
         const connection = new DatabaseSync(path);
         connection.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;');

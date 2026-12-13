@@ -1,4 +1,5 @@
 "use client";
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, Card, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, IconButton, Tooltip, InputLabel, MenuItem, Select, Snackbar, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from '@mui/material';
 import { IconCopy, IconPlus, IconTrash, IconEdit, IconCode, IconUpload } from '@tabler/icons-react';
@@ -40,15 +41,15 @@ function PropertyId({ id, name, onNotice }: { id: string; name: string; onNotice
   );
 }
 
-async function api(url:string,options?:RequestInit) {
-  const response=await fetch(url,options);
-  const data=await response.json();
-  if(response.status===401){window.location.assign('/login');throw new Error('Please sign in again');}
-  if(!response.ok)throw new Error(data.error||'Request failed');
-  return data;
-}
-
 export default function ResourcePage({section}:{section:string}) {
+  const router = useRouter();
+  const api = useCallback(async (url:string,options?:RequestInit) => {
+    const response=await fetch(url,options);
+    const data=await response.json();
+    if(response.status===401){router.replace('/login');throw new Error('Please sign in again');}
+    if(!response.ok)throw new Error(data.error||'Request failed');
+    return data;
+  }, [router]);
   const definition=definitions[section];
   const [rows,setRows]=useState<Row[]>([]), [lookups,setLookups]=useState<Record<string,Row[]>>({});
   const [form,setForm]=useState<Row>({}), [editing,setEditing]=useState<string|null>(null), [open,setOpen]=useState(false);
@@ -57,16 +58,34 @@ export default function ResourcePage({section}:{section:string}) {
   const [deleting,setDeleting]=useState<Row|null>(null), [integration,setIntegration]=useState<Row|null>(null);
   const [tagScreens,setTagScreens]=useState<Screen[]>(['all']);
   const tagField=useRef<HTMLInputElement|HTMLTextAreaElement>(null);
-  const load=useCallback(async()=>{
-    if(!definition)return;
+  const load = useCallback(async (signal?: AbortSignal) => {
+    if (!definition) return;
+    const references = [...new Set(definition.fields.flatMap(field => field.reference ? [field.reference] : []))];
+    const [data, ...related] = await Promise.all([
+      api(`/api/admin/${section}`, { signal }),
+      ...references.map(ref => api(`/api/admin/${ref}`, { signal })),
+    ]);
+    return { rows: data.items, lookups: Object.fromEntries(references.map((ref, index) => [ref, related[index].items])) };
+  }, [api, definition, section]);
+  function displayData(data: { rows: Row[]; lookups: Record<string, Row[]> } | undefined) {
+    if (!data) return;
+    setRows(data.rows);
+    setLookups(data.lookups);
+  }
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    load(signal)
+      .then(data => { if (!signal.aborted) displayData(data); })
+      .catch(e => { if (!signal.aborted) setError(e instanceof Error ? e.message : 'Could not load data'); })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [load]);
+  async function reload() {
     setLoading(true);
-    try {
-      const references=[...new Set(definition.fields.flatMap(field=>field.reference?[field.reference]:[]))];
-      const [data,...related]=await Promise.all([api(`/api/admin/${section}`),...references.map(ref=>api(`/api/admin/${ref}`))]);
-      setRows(data.items);setLookups(Object.fromEntries(references.map((ref,index)=>[ref,related[index].items])));
-    } catch(e){setError(e instanceof Error?e.message:'Could not load data');}finally{setLoading(false);}
-  },[definition,section]);
-  useEffect(()=>{setSearch('');setError('');void load();},[load]);
+    try { displayData(await load()); }
+    finally { setLoading(false); }
+  }
   if(!definition)return <Alert severity="error">Section not found</Alert>;
 
   const begin=(row?:Row)=>{
@@ -79,7 +98,7 @@ export default function ResourcePage({section}:{section:string}) {
     try {
       const payload=Object.fromEntries(definition.fields.map(field=>[field.key,field.type==='number'?Number(form[field.key]):form[field.key]]));
       await api(`/api/admin/${section}${editing?`/${editing}`:''}`,{method:editing?'PATCH':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-      setOpen(false);setNotice(editing?'Changes saved':`${definition.singular} created`);await load();
+      setOpen(false);setNotice(editing?'Changes saved':`${definition.singular} created`);await reload();
     }catch(e){setError(e instanceof Error?e.message:'Could not save');}finally{setBusy(false);}
   };
   const upload=async(file?:File)=>{
@@ -89,10 +108,10 @@ export default function ResourcePage({section}:{section:string}) {
   };
   const remove=async()=>{
     if(!deleting)return;setBusy(true);
-    try{await api(`/api/admin/${section}/${deleting.id}`,{method:'DELETE'});setDeleting(null);setNotice('Record deleted');await load();}catch(e){setError(e instanceof Error?e.message:'Delete failed');}finally{setBusy(false);}
+    try{await api(`/api/admin/${section}/${deleting.id}`,{method:'DELETE'});setDeleting(null);setNotice('Record deleted');await reload();}catch(e){setError(e instanceof Error?e.message:'Delete failed');}finally{setBusy(false);}
   };
   const toggle=async(row:Row)=>{
-    try{await api(`/api/admin/campaigns/${row.id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:row.status==='active'?'paused':'active'})});await load();}catch(e){setError(e instanceof Error?e.message:'Update failed');}
+    try{await api(`/api/admin/campaigns/${row.id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:row.status==='active'?'paused':'active'})});await reload();}catch(e){setError(e instanceof Error?e.message:'Update failed');}
   };
   const referenceLabel=(key:string,id:string)=>{
     const ref=definition.fields.find(field=>field.key===key)?.reference;
