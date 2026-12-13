@@ -10,5 +10,5 @@ export function normalizeScreens(previous: Screen[], selected: Screen[]): Screen
 
 export function websiteTag(placementId: string, origin: string, screens: Screen[]) {
   const devices = screens.includes('all') ? 'all' : screens.join(',');
-  return `<div data-one-placement="${placementId}" data-one-device="${devices}"></div>\n<script async src="${origin}/ad.js?v=4"></script>`;
+  return `<div data-one-placement="${placementId}" data-one-device="${devices}"></div>\n<script async src="${origin}/ad.js?v=5"></script>`;
 }

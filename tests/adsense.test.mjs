@@ -46,6 +46,7 @@ test('website tag renders a Google unit in the page without ONE click or impress
   assert.equal(requests.length,1);
   assert.match(requests[0],/tag=4/);
   assert.equal(nodes.find(node=>node.tag==='ins').dataset.adSlot,'1234567890');
+  assert.equal(nodes.find(node=>node.tag==='ins').style.marginLeft,'auto');
   assert.match(nodes.find(node=>node.tag==='script').src,/adsbygoogle\.js/);
   assert.equal(window.adsbygoogle.length,1);
   assert.equal(nodes.some(node=>node.tag==='a'||node.tag==='img'),false);

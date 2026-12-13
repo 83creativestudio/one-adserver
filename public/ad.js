@@ -15,6 +15,29 @@
       return device==='all' || !!(media[device] && media[device].matches);
     });
   }
+  function centerSlot(slot){
+    if(slot.style){
+      slot.style.width='100%';
+      slot.style.maxWidth='100%';
+      slot.style.boxSizing='border-box';
+      slot.style.textAlign='center';
+    }
+    var parent=slot.parentElement;
+    if(!parent || !parent.style || !parent.children || !/^(DIV|SECTION|ASIDE)$/i.test(parent.tagName || ''))return;
+    // Expand only a wrapper dedicated to ad tags; never change a content column.
+    var otherElements=Array.prototype.filter.call(parent.children,function(child){
+      return child!==slot && child.tagName!=='SCRIPT' && child.tagName!=='STYLE' &&
+        !(child.dataset && child.dataset.onePlacement) &&
+        !(child.tagName==='SPAN' && child.classList && child.classList.contains('td-adspot-title'));
+    });
+    if(otherElements.length)return;
+    parent.style.display='block';
+    parent.style.width='100%';
+    parent.style.boxSizing='border-box';
+    parent.style.float='none';
+    parent.style.marginLeft='auto';
+    parent.style.marginRight='auto';
+  }
   function collapseSlot(slot,unit){
     unit.remove();
     slot.dataset.oneEmpty='1';
@@ -22,7 +45,7 @@
   }
   function showBanner(slot,ad,unfilledUnit){
     var link=document.createElement('a');link.href=ad.clickUrl;link.target='_blank';link.rel='noopener noreferrer sponsored';
-    var image=document.createElement('img');image.alt=ad.name;image.width=ad.width;image.height=ad.height;image.style.maxWidth='100%';image.style.height='auto';image.style.display='block';
+    var image=document.createElement('img');image.alt=ad.name;image.width=ad.width;image.height=ad.height;image.style.maxWidth='100%';image.style.height='auto';image.style.display='block';image.style.marginLeft='auto';image.style.marginRight='auto';
     image.onload=function(){
       if(unfilledUnit){
         if(unfilledUnit.dataset.adStatus!=='unfilled')return;
@@ -61,6 +84,8 @@
     unit.style.display='inline-block';
     unit.style.width=ad.width+'px';
     unit.style.height=ad.height+'px';
+    unit.style.marginLeft='auto';
+    unit.style.marginRight='auto';
     unit.dataset.adClient=ad.client;
     unit.dataset.adSlot=ad.slot;
     slot.appendChild(unit);
@@ -85,6 +110,7 @@
   }
   function scan(){
     document.querySelectorAll('[data-one-placement]').forEach(function(slot){
+      centerSlot(slot);
       var eligible=matches(slot);
       if(slot.dataset.oneDevice && slot.dataset.oneDevice!=='all')slot.hidden=!eligible || slot.dataset.oneEmpty==='1';
       if(!eligible || slot.dataset.oneLoaded)return;

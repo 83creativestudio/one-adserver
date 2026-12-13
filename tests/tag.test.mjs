@@ -2,6 +2,28 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+test('publisher tag centers dedicated ad wrappers without changing shared content wrappers',async()=>{
+ const script={tagName:'SCRIPT'};
+ const style={tagName:'STYLE'};
+ const label={tagName:'SPAN',classList:{contains(name){return name==='td-adspot-title'}}};
+ const dedicated={tagName:'DIV',style:{},children:[]};
+ const shared={tagName:'DIV',style:{},children:[]};
+ const slot={tagName:'DIV',style:{},dataset:{onePlacement:'banner'},parentElement:dedicated,appendChild(){}};
+ const alternateSlot={tagName:'DIV',style:{},dataset:{onePlacement:'alternate'},parentElement:dedicated,appendChild(){}};
+ const sharedSlot={tagName:'DIV',style:{},dataset:{onePlacement:'shared'},parentElement:shared,appendChild(){}};
+ dedicated.children=[style,label,slot,script,alternateSlot];
+ shared.children=[sharedSlot,{tagName:'P'}];
+ const context={URL,fetch:async()=>({json:async()=>({ad:null})}),window:{matchMedia:()=>({matches:false,addEventListener(){}})},document:{currentScript:{src:'https://ads.example/ad.js'},querySelectorAll:()=>[slot,alternateSlot,sharedSlot]}};
+ vm.runInNewContext(readFileSync(new URL('../public/ad.js',import.meta.url),'utf8'),context);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(slot.style.textAlign,'center');
+ assert.equal(slot.style.width,'100%');
+ assert.equal(dedicated.style.display,'block');
+ assert.equal(dedicated.style.width,'100%');
+ assert.equal(dedicated.style.float,'none');
+ assert.equal(sharedSlot.style.textAlign,'center');
+ assert.equal(shared.style.width,undefined);
+});
 test('publisher tag waits for image load and sends only one impression',async()=>{
  const nodes=[],pixels=[],slot={dataset:{onePlacement:'placement'},appendChild(){}};
  const ad={name:'Banner',imageUrl:'https://ads.example/image',clickUrl:'https://ads.example/click',impressionUrl:'https://ads.example/impression',width:300,height:250};
@@ -10,6 +32,8 @@ test('publisher tag waits for image load and sends only one impression',async()=
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(pixels.length,0);
  const image=nodes.find(node=>node.tag==='img');assert.equal(image.src,ad.imageUrl);
+ assert.equal(image.style.marginLeft,'auto');
+ assert.equal(image.style.marginRight,'auto');
  image.onload();image.onload();assert.equal(pixels.length,1);assert.equal(pixels[0].src,ad.impressionUrl);
 });
 test('device-specific tags do not request an ad on other devices and load after breakpoint change',async()=>{
