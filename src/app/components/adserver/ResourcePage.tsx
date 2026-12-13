@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Box, Button, Card, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, InputLabel, MenuItem, Select, Snackbar, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from '@mui/material';
-import { IconPlus, IconTrash, IconEdit, IconCode, IconUpload } from '@tabler/icons-react';
+import { Alert, Box, Button, Card, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, IconButton, Tooltip, InputLabel, MenuItem, Select, Snackbar, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from '@mui/material';
+import { IconCopy, IconPlus, IconTrash, IconEdit, IconCode, IconUpload } from '@tabler/icons-react';
 import { normalizeScreens, websiteTag, type Screen } from '@/lib/embed-tag';
 import { copyText } from '@/lib/clipboard';
 
@@ -10,13 +10,35 @@ type Field = {key:string;label:string;type?:string;required?:boolean;reference?:
 type Definition = {title:string;description:string;singular:string;fields:Field[];columns:string[]};
 const definitions:Record<string,Definition> = {
   advertisers:{title:'Advertisers',description:'Companies whose campaigns run across your inventory.',singular:'advertiser',fields:[{key:'name',label:'Company name',required:true},{key:'contact_email',label:'Contact email',type:'email'}],columns:['name','contact_email']},
-  properties:{title:'Websites & apps',description:'The digital properties where your ads appear.',singular:'property',fields:[{key:'name',label:'Property name',required:true},{key:'kind',label:'Type',options:['website','app'],required:true},{key:'domain',label:'Domain or app ID'},{key:'adsense_client',label:'AdSense publisher ID',help:'Websites only. Enter ca-pub- followed by the 16 digits from the approved AdSense account.'}],columns:['name','kind','domain','adsense_client']},
+  properties:{title:'Websites & apps',description:'The digital properties where your ads appear.',singular:'property',fields:[{key:'name',label:'Property name',required:true},{key:'kind',label:'Type',options:['website','app'],required:true},{key:'domain',label:'Domain or app ID'},{key:'adsense_client',label:'AdSense publisher ID',help:'Websites only. Enter ca-pub- followed by the 16 digits from the approved AdSense account.'}],columns:['name','id','kind','domain','adsense_client']},
   placements:{title:'Placements',description:'Define ad spaces and get website tags or app integration URLs.',singular:'placement',fields:[{key:'name',label:'Placement name',required:true},{key:'property_id',label:'Website or app',reference:'properties',required:true},{key:'width',label:'Width (px)',type:'number',required:true},{key:'height',label:'Height (px)',type:'number',required:true},{key:'source_mode',label:'Ad source',options:['banner','adsense','rotate'],required:true,help:'Rotate chooses once when the slot loads. It does not refresh an existing Google ad.'},{key:'adsense_slot',label:'AdSense ad unit ID',help:'Digits from data-ad-slot. Use an ad unit sized for this placement.'},{key:'adsense_share',label:'AdSense share (%)',type:'number',help:'In Rotate mode, the approximate percentage of eligible requests sent to AdSense.'}],columns:['name','property_id','dimensions','source_mode']},
   campaigns:{title:'Campaigns',description:'Choose exactly where each campaign runs, and control its delivery.',singular:'campaign',fields:[{key:'name',label:'Campaign name',required:true},{key:'advertiser_id',label:'Advertiser',reference:'advertisers',required:true},{key:'status',label:'Status',options:['active','paused'],required:true},{key:'placement_ids',label:'Allowed placements',reference:'placements',multiple:true,help:'A campaign without placements will not serve.'},{key:'start_at',label:'Start date (UTC)',type:'date'},{key:'end_at',label:'End date (UTC)',type:'date'},{key:'daily_cap',label:'Daily impressions (0 = unlimited)',type:'number'},{key:'pacing',label:'Delivery pacing',options:['asap','even'],help:'Even spreads a capped campaign across each UTC day.'},{key:'priority',label:'Priority (1–10)',type:'number'}],columns:['name','advertiser_id','status','placement_ids','daily_cap']},
   creatives:{title:'Creatives',description:'Upload and preview your image ads, or use an existing image URL.',singular:'creative',fields:[{key:'name',label:'Creative name',required:true},{key:'campaign_id',label:'Campaign',reference:'campaigns',required:true},{key:'image_url',label:'Image URL',required:true},{key:'target_url',label:'Destination URL',type:'url',required:true},{key:'width',label:'Width (px)',type:'number',required:true},{key:'height',label:'Height (px)',type:'number',required:true}],columns:['preview','name','campaign_id','dimensions']},
 };
 const defaults:Row={kind:'website',status:'paused',daily_cap:0,priority:5,width:300,height:250,placement_ids:[],pacing:'asap',source_mode:'banner',adsense_share:50};
-const labels:Record<string,string>={property_id:'Website or app',advertiser_id:'Advertiser',campaign_id:'Campaign',contact_email:'Contact email',placement_ids:'Placements',daily_cap:'Daily limit',dimensions:'Size',preview:'Preview',source_mode:'Ad source',adsense_client:'AdSense publisher ID'};
+const labels:Record<string,string>={id:'Property ID',property_id:'Website or app',advertiser_id:'Advertiser',campaign_id:'Campaign',contact_email:'Contact email',placement_ids:'Placements',daily_cap:'Daily limit',dimensions:'Size',preview:'Preview',source_mode:'Ad source',adsense_client:'AdSense publisher ID'};
+
+function PropertyId({ id, name, onNotice }: { id: string; name: string; onNotice: (message: string) => void }) {
+  async function copyId() {
+    if (await copyText(id)) onNotice('Property ID copied');
+    else window.prompt('Copy the full property ID', id);
+  }
+
+  return (
+    <Stack direction="row" alignItems="center" spacing={0.5}>
+      <Tooltip title={id}>
+        <Box component="code" tabIndex={0} sx={{ fontSize: 13, whiteSpace: 'nowrap', color: 'text.secondary' }}>
+          {id.length > 18 ? `${id.slice(0, 8)}…${id.slice(-6)}` : id}
+        </Box>
+      </Tooltip>
+      <Tooltip title="Copy property ID">
+        <IconButton size="small" color="primary" aria-label={`Copy property ID for ${name}`} onClick={copyId}>
+          <IconCopy size={17} />
+        </IconButton>
+      </Tooltip>
+    </Stack>
+  );
+}
 
 async function api(url:string,options?:RequestInit) {
   const response=await fetch(url,options);
@@ -90,7 +112,7 @@ export default function ResourcePage({section}:{section:string}) {
     {error&&!open&&<Alert severity="error" sx={{mb:2}}>{error}</Alert>}
     <TextField label={`Search ${definition.title.toLowerCase()}`} value={search} onChange={event=>setSearch(event.target.value)} size="small" sx={{mb:2,minWidth:280,maxWidth:'100%'}}/>
     <Card elevation={0} sx={{border:'1px solid',borderColor:'divider',borderRadius:3}}><TableContainer><Table sx={{minWidth:700}}><TableHead><TableRow>{definition.columns.map(column=><TableCell key={column} sx={{fontWeight:700,textTransform:'capitalize'}}>{labels[column]||column}</TableCell>)}<TableCell align="right">Actions</TableCell></TableRow></TableHead><TableBody>
-      {filtered.map(row=><TableRow key={row.id} hover>{definition.columns.map(column=><TableCell key={column} sx={{maxWidth:260,overflowWrap:'anywhere'}}>{column==='preview'?<Box component="img" src={row.image_url} alt={row.name} sx={{width:80,height:60,objectFit:'contain',bgcolor:'action.hover',borderRadius:1}}/>:column==='dimensions'?`${row.width} × ${row.height}`:column==='status'?<Chip size="small" label={row.status} color={row.status==='active'?'success':'default'}/>:column==='placement_ids'?<Chip size="small" color={row.placement_ids?.length?'default':'warning'} label={row.placement_ids?.length?`${row.placement_ids.length} assigned`:'Not assigned'}/>:column.endsWith('_id')?referenceLabel(column,row[column]):column==='daily_cap'&&!row[column]?'Unlimited':String(row[column]||'—')}</TableCell>)}<TableCell align="right" sx={{whiteSpace:'nowrap'}}>{section==='placements'&&<Button size="small" aria-label={`Integration for ${row.name}`} onClick={()=>{setTagScreens(['all']);setIntegration(row)}}><IconCode size={18}/></Button>}{section==='campaigns'&&<Button size="small" onClick={()=>toggle(row)}>{row.status==='active'?'Pause':'Resume'}</Button>}<Button size="small" aria-label={`Edit ${row.name}`} onClick={()=>begin(row)}><IconEdit size={18}/></Button><Button size="small" color="error" aria-label={`Delete ${row.name}`} onClick={()=>{setError('');setDeleting(row)}}><IconTrash size={18}/></Button></TableCell></TableRow>)}
+      {filtered.map(row=><TableRow key={row.id} hover>{definition.columns.map(column=><TableCell key={column} sx={{maxWidth:260,overflowWrap:'anywhere'}}>{section==='properties' && column==='id' ? <PropertyId id={row.id} name={row.name} onNotice={setNotice} /> : column==='preview'?<Box component="img" src={row.image_url} alt={row.name} sx={{width:80,height:60,objectFit:'contain',bgcolor:'action.hover',borderRadius:1}}/>:column==='dimensions'?`${row.width} × ${row.height}`:column==='status'?<Chip size="small" label={row.status} color={row.status==='active'?'success':'default'}/>:column==='placement_ids'?<Chip size="small" color={row.placement_ids?.length?'default':'warning'} label={row.placement_ids?.length?`${row.placement_ids.length} assigned`:'Not assigned'}/>:column.endsWith('_id')?referenceLabel(column,row[column]):column==='daily_cap'&&!row[column]?'Unlimited':String(row[column]||'—')}</TableCell>)}<TableCell align="right" sx={{whiteSpace:'nowrap'}}>{section==='placements'&&<Button size="small" aria-label={`Integration for ${row.name}`} onClick={()=>{setTagScreens(['all']);setIntegration(row)}}><IconCode size={18}/></Button>}{section==='campaigns'&&<Button size="small" onClick={()=>toggle(row)}>{row.status==='active'?'Pause':'Resume'}</Button>}<Button size="small" aria-label={`Edit ${row.name}`} onClick={()=>begin(row)}><IconEdit size={18}/></Button><Button size="small" color="error" aria-label={`Delete ${row.name}`} onClick={()=>{setError('');setDeleting(row)}}><IconTrash size={18}/></Button></TableCell></TableRow>)}
       {!filtered.length&&<TableRow><TableCell colSpan={definition.columns.length+1} align="center" sx={{py:7}}>{loading?'Loading…':search?'No matching records.':`No ${definition.title.toLowerCase()} yet.`}</TableCell></TableRow>}
     </TableBody></Table></TableContainer></Card>
     <Dialog open={open} onClose={()=>!busy&&!uploading&&setOpen(false)} fullWidth maxWidth="sm"><Box component="form" onSubmit={save}><DialogTitle fontWeight={800}>{editing?'Edit':'New'} {definition.singular}</DialogTitle><DialogContent><Stack spacing={2.5} sx={{pt:1}}>
