@@ -1,8 +1,9 @@
-import { IconLayoutDashboard, IconBuildingStore, IconTargetArrow, IconPhoto, IconWorld, IconChartBar, IconCode, IconUsers } from "@tabler/icons-react";
+import { IconShoppingBag, IconLayoutDashboard, IconBuildingStore, IconTargetArrow, IconPhoto, IconWorld, IconChartBar, IconCode, IconUsers } from "@tabler/icons-react";
 
 const Menuitems: Array<{id?:string;navlabel?:boolean;subheader?:string;title?:string;icon?:typeof IconWorld;href?:string;children?:never[]}> = [
   { navlabel: true, subheader: "Workspace" },
   { id: "overview", title: "Overview", icon: IconLayoutDashboard, href: "/" },
+  { id: "orders", title: "Advertising orders", icon: IconShoppingBag, href: "/orders" },
   { id: "campaigns", title: "Campaigns", icon: IconTargetArrow, href: "/campaigns" },
   { id: "creatives", title: "Creatives", icon: IconPhoto, href: "/creatives" },
   { navlabel: true, subheader: "Inventory" },

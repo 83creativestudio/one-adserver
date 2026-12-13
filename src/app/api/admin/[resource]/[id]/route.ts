@@ -18,5 +18,6 @@ export async function DELETE(request: NextRequest, context: {params: Promise<{re
   if(!await isAdmin(request))return NextResponse.json({error:"Unauthorized"},{status:401});
   const {resource,id} = await context.params;
   if (!resources.includes(resource as Resource)) return NextResponse.json({error:"Unknown resource"}, {status:404});
-  return await remove(resource as Resource,id) ? NextResponse.json({ok:true}) : NextResponse.json({error:"Not found"},{status:404});
+  try { return await remove(resource as Resource,id) ? NextResponse.json({ok:true}) : NextResponse.json({error:"Not found"},{status:404}); }
+  catch { return NextResponse.json({error:"This record is linked to other data. Check advertising orders."},{status:409}); }
 }

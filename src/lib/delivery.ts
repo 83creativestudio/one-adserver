@@ -1,3 +1,4 @@
+import { shopDay } from './shop-day.ts';
 import { randomUUID } from 'node:crypto';
 import { db } from './store.ts';
 import { verifyDelivery } from './delivery-token.ts';
@@ -16,7 +17,7 @@ export async function servePlacement(placementId:string, now = new Date()) {
   const stamp=now.toISOString(), day=stamp.slice(0,10), start=`${day}T00:00:00.000Z`;
   const midnight=new Date(Date.parse(start)+86400000).toISOString();
   const expires=new Date(Math.min(now.getTime()+300000,Date.parse(midnight))).toISOString();
-  const candidates=await db().prepare('SELECT c.id,c.priority FROM campaigns c JOIN campaign_placements cp ON cp.campaign_id=c.id WHERE cp.placement_id=?').all(placementId);
+  const candidates=await db().prepare('SELECT c.id,c.priority,o.id AS purchased FROM campaigns c LEFT JOIN shop_orders o ON o.campaign_id=c.id JOIN campaign_placements cp ON cp.campaign_id=c.id WHERE cp.placement_id=?').all(placementId);
   while(candidates.length) {
     let draw=Math.random()*candidates.reduce((n,c)=>n+Number(c.priority),0);
     let index=candidates.findIndex(c=>(draw-=Number(c.priority))<0); if(index<0)index=candidates.length-1;
@@ -24,7 +25,8 @@ export async function servePlacement(placementId:string, now = new Date()) {
     const result=await db().transaction(async tx=>{
       // Serialize decisions for this campaign across processes and placements.
       const campaign=await tx.prepare(`SELECT * FROM campaigns WHERE id=?${lock(tx)}`).get(candidate.id);
-      if(!campaign || campaign.status!=='active' || (campaign.start_at && String(campaign.start_at)>day) || (campaign.end_at && String(campaign.end_at)<day))return null;
+      const deliveryDay=candidate.purchased?shopDay(now):day;
+      if(!campaign || campaign.status!=='active' || (campaign.start_at && String(campaign.start_at)>deliveryDay) || (campaign.end_at && String(campaign.end_at)<deliveryDay))return null;
       if(!await tx.prepare('SELECT campaign_id FROM campaign_placements WHERE campaign_id=? AND placement_id=?').get(candidate.id,placementId))return null;
       const ads=await tx.prepare('SELECT cr.* FROM creatives cr JOIN placements p ON p.width=cr.width AND p.height=cr.height WHERE cr.campaign_id=? AND p.id=?').all(candidate.id,placementId) as Ad[];
       if(!ads.length)return null;

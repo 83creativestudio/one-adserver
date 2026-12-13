@@ -19,7 +19,10 @@ const fields: Record<Resource, string[]> = {
 };
 
 export async function list(resource: Resource) {
-  const rows = await db().prepare(`SELECT * FROM ${resource} ORDER BY created_at DESC`).all();
+  const link = resource === 'campaigns' ? 'r.id' : resource === 'creatives' ? 'r.campaign_id' : null;
+  const rows = link
+    ? await db().prepare(`SELECT r.*, o.id AS shop_order FROM ${resource} r LEFT JOIN shop_orders o ON o.campaign_id=${link} ORDER BY r.created_at DESC`).all()
+    : await db().prepare(`SELECT * FROM ${resource} ORDER BY created_at DESC`).all();
   if (resource !== 'campaigns') return rows;
   const links = await db().prepare('SELECT campaign_id,placement_id FROM campaign_placements').all();
   return rows.map(row => ({...row, placement_ids: links.filter(link => link.campaign_id === row.id).map(link => link.placement_id)}));
@@ -40,17 +43,20 @@ async function validatePlacementSource(tx: Transaction, data: Record<string, unk
 }
 
 export async function create(resource: Resource, input: Record<string, unknown>) {
+  return db().transaction(tx => insertResource(tx,resource,input));
+}
+
+export async function insertResource(tx:Transaction,resource:Resource,input:Record<string,unknown>) {
+  if (resource==='creatives') await guardShop(tx,'campaigns',String(input.campaign_id));
   const allowed = fields[resource];
   const values = allowed.map((field) => input[field] ?? defaultValue(field));
   validate(resource, Object.fromEntries(allowed.map((field, i) => [field, values[i]])));
   const id = randomUUID();
   const created_at = new Date().toISOString();
-  return db().transaction(async tx => {
-    await tx.prepare(`INSERT INTO ${resource} (id, ${allowed.join(", ")}, created_at) VALUES (${["?", ...allowed.map(() => "?"), "?"].join(", ")})`).run(id, ...values as (string | number)[], created_at);
-    if (resource === 'placements') await validatePlacementSource(tx, Object.fromEntries(allowed.map((field, i) => [field, values[i]])));
-    if (resource === 'campaigns') await savePlacements(tx,id,input.placement_ids ?? []);
-    return tx.prepare(`SELECT * FROM ${resource} WHERE id=?`).get(id);
-  });
+  await tx.prepare(`INSERT INTO ${resource} (id, ${allowed.join(", ")}, created_at) VALUES (${["?", ...allowed.map(() => "?"), "?"].join(", ")})`).run(id, ...values as (string | number)[], created_at);
+  if (resource === 'placements') await validatePlacementSource(tx, Object.fromEntries(allowed.map((field, i) => [field, values[i]])));
+  if (resource === 'campaigns') await savePlacements(tx,id,input.placement_ids ?? []);
+  return tx.prepare(`SELECT * FROM ${resource} WHERE id=?`).get(id);
 }
 
 export async function update(resource: Resource, id: string, input: Record<string, unknown>) {
@@ -59,6 +65,8 @@ export async function update(resource: Resource, id: string, input: Record<strin
   return db().transaction(async tx => {
     const current = await tx.prepare(`SELECT * FROM ${resource} WHERE id=?${tx.provider === 'mariadb' ? ' FOR UPDATE' : ''}`).get(id) as Record<string, unknown> | undefined;
     if (!current) return null;
+    await guardShop(tx,resource,id);
+    if(resource==='creatives' && input.campaign_id)await guardShop(tx,'campaigns',String(input.campaign_id));
     validate(resource, { ...current, ...input });
     if (resource === 'placements') await validatePlacementSource(tx, { ...current, ...input });
     if (resource === 'properties' && (input.adsense_client === '' || input.kind === 'app')) {
@@ -71,8 +79,17 @@ export async function update(resource: Resource, id: string, input: Record<strin
   });
 }
 
+async function guardShop(tx: Transaction,resource:Resource,id:string){
+  const target=resource==='campaigns'?'campaign_id=?':resource==='creatives'?'campaign_id IN (SELECT campaign_id FROM creatives WHERE id=?)':null;
+  if(target && await tx.prepare('SELECT id FROM shop_orders WHERE '+target).get(id))
+    throw new Error('Manage purchased campaigns through Advertising orders');
+}
+
 export async function remove(resource: Resource, id: string) {
-  return (await db().prepare(`DELETE FROM ${resource} WHERE id=?`).run(id)).changes > 0;
+  return db().transaction(async tx=>{
+    await guardShop(tx,resource,id);
+    return (await tx.prepare(`DELETE FROM ${resource} WHERE id=?`).run(id)).changes > 0;
+  });
 }
 
 function defaultValue(field: string): string | number {
