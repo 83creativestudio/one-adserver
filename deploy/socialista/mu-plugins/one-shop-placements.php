@@ -4,6 +4,14 @@
  * Description: Additional bookable inventory. Existing theme tags remain independent.
  */
 defined('ABSPATH') || exit;
+// Start the publisher consent flow even on pages with no eligible Google turn.
+// CookieYes runs in the head. Require its advertising choice before Google loads.
+add_action('wp_head', static function () {
+    if (is_preview() || is_feed() || is_admin()) return;
+    ?>
+<script async id="one-socialista-consent" data-one-client="ca-pub-5345668671303837" data-one-cookieyes="required" src="https://adserver.onedigital.com.cy/ad.js?v=6"></script>
+    <?php
+}, 99);
 add_action('wp_footer', static function () {
     if ((!is_front_page() && !is_singular('post')) || is_preview() || is_feed()) return;
     ?>
@@ -53,7 +61,7 @@ add_action('wp_footer', static function () {
  if(window.__oneAdserverScan)window.__oneAdserverScan();
  else{
   const script=document.createElement('script');
-  script.src='https://adserver.onedigital.com.cy/ad.js?v=4';
+  script.src='https://adserver.onedigital.com.cy/ad.js?v=6';
   script.async=true;
   document.head.appendChild(script);
  }

@@ -26,7 +26,9 @@ test('website placements can serve AdSense, ONE banners, or rotate without break
     await create('creatives',{name:'Creative',campaign_id:campaign.id,image_url:'https://example.com/banner.png',target_url:'https://example.com/',width:300,height:250});
     await update('placements',placement.id,{source_mode:'rotate',adsense_share:40});
     assert.equal((await serveConfiguredPlacement(placement.id,new Date(),0.2)).provider,'adsense');
-    assert.ok((await serveConfiguredPlacement(placement.id,new Date(),0.8)).requestId);
+    let publisher;
+    assert.ok((await serveConfiguredPlacement(placement.id,new Date(),0.8,true,id=>{publisher=id})).requestId);
+    assert.equal(publisher,website.adsense_client);
     assert.ok((await serveConfiguredPlacement(placement.id,new Date(),0.2,false)).requestId);
     await update('campaigns',campaign.id,{status:'paused'});
     assert.equal((await serveConfiguredPlacement(placement.id,new Date(),0.8)).provider,'adsense');
@@ -37,7 +39,7 @@ test('website tag renders a Google unit in the page without ONE click or impress
   const nodes=[], appended=[], requests=[];
   const slot={dataset:{onePlacement:'google-placement'},appendChild(node){appended.push(node)}};
   const ad={provider:'adsense',client:'ca-pub-1234567890123456',slot:'1234567890',width:300,height:250};
-  const window={matchMedia:()=>({matches:false,addEventListener(){}})};
+  const window={__tcfapi:(_cmd,_v,cb)=>cb({cmpStatus:'loaded',gdprApplies:false},true),matchMedia:()=>({matches:false,addEventListener(){}})};
   const document={currentScript:{src:'https://ads.example/ad.js?v=4'},querySelectorAll:()=>[slot],querySelector:()=>null,head:{appendChild(node){appended.push(node)}},createElement(tag){const node={tag,style:{},dataset:{}};nodes.push(node);return node}};
   const context={URL,encodeURIComponent,fetch:async url=>{requests.push(url);return {json:async()=>({ad})}},Image:function(){throw Error('Google ads must not use a ONE impression pixel')},window,document};
   const source=readFileSync(new URL('../public/ad.js',import.meta.url),'utf8');
@@ -59,7 +61,7 @@ test('an unfilled Google turn shows a ONE banner and tracks it only after the im
   const slot={dataset:{onePlacement:'rotating-placement'},children:[],appendChild(node){this.children.push(node)}};
   const google={provider:'adsense',client:'ca-pub-1234567890123456',slot:'1234567890',width:300,height:250};
   const banner={provider:'one',name:'Backup',width:300,height:250,imageUrl:'https://ads.example/banner.png',impressionUrl:'https://ads.example/impression',clickUrl:'https://ads.example/click'};
-  const window={matchMedia:()=>({matches:false,addEventListener(){}})};
+  const window={__tcfapi:(_cmd,_v,cb)=>cb({cmpStatus:'loaded',gdprApplies:false},true),matchMedia:()=>({matches:false,addEventListener(){}})};
   const document={currentScript:{src:'https://ads.example/ad.js?v=4'},querySelectorAll:()=>[slot],querySelector:()=>null,head:{appendChild(){}},createElement(tag){const node={tag,style:{},dataset:{},children:[],appendChild(child){this.children.push(child)},remove(){slot.children=slot.children.filter(child=>child!==this)}};created.push(node);return node}};
   const MutationObserver=class{constructor(callback){this.callback=callback;observers.push(this)}observe(){}disconnect(){}};
   const context={URL,encodeURIComponent,window,document,MutationObserver,Image:function(){return {set src(value){pixels.push(value)}}},fetch:async url=>{requests.push(url);return {json:async()=>({ad:requests.length===1?google:banner})}}};
@@ -86,7 +88,7 @@ test('an unfilled Google turn shows a ONE banner and tracks it only after the im
 test('an unfilled Google-only placement collapses when no ONE banner is available', async () => {
   const observers=[];
   const slot={dataset:{onePlacement:'google-only'},children:[],appendChild(node){this.children.push(node)}};
-  const window={matchMedia:()=>({matches:false,addEventListener(){}})};
+  const window={__tcfapi:(_cmd,_v,cb)=>cb({cmpStatus:'loaded',gdprApplies:false},true),matchMedia:()=>({matches:false,addEventListener(){}})};
   const document={currentScript:{src:'https://ads.example/ad.js?v=4'},querySelectorAll:()=>[slot],querySelector:()=>null,head:{appendChild(){}},createElement(tag){return {tag,style:{},dataset:{},remove(){slot.children=slot.children.filter(child=>child!==this)}}}};
   const MutationObserver=class{constructor(callback){this.callback=callback;observers.push(this)}observe(){}disconnect(){}};
   let count=0;
