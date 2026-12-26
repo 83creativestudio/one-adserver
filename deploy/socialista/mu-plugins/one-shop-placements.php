@@ -25,20 +25,23 @@ gtag('consent', 'default', {
 add_action('wp_footer', static function () {
     if (is_preview() || is_feed() || is_admin()) return;
     ?>
-<div id="one-privacy-footer" hidden style="background:#202020;text-align:center;padding:8px 0">
-    <button type="button" style="background:transparent;color:#fff;text-decoration:underline;border:0;padding:12px;cursor:pointer">Ρυθμίσεις απορρήτου</button>
+<div style="background:#202020;text-align:center;padding:8px 0">
+    <a id="one-privacy-footer" href="<?php echo esc_url(home_url('/πολιτική-cookies-socialista/')); ?>" style="display:inline-block;color:#fff;text-decoration:underline;padding:12px">Ρυθμίσεις απορρήτου και πολιτική cookies</a>
 </div>
 <script id="one-privacy-control">
 (function(){
-    const footer = document.getElementById('one-privacy-footer');
+    const link = document.getElementById('one-privacy-footer');
     const fc = window.googlefc = window.googlefc || {};
     (fc.callbackQueue = fc.callbackQueue || []).push({CONSENT_API_READY:function(){
-        if (typeof fc.showRevocationMessage !== 'function') return;
-        footer.querySelector('button').addEventListener('click', function(){
-            fc.showRevocationMessage();
-        });
-        footer.hidden = false;
+        if (typeof window.googlefc.showRevocationMessage === 'function') {
+            link.textContent = 'Ρυθμίσεις απορρήτου';
+        }
     }});
+    link.addEventListener('click', function(event){
+        if (typeof window.googlefc?.showRevocationMessage !== 'function') return;
+        window.googlefc.showRevocationMessage();
+        event.preventDefault();
+    });
 })();
 </script>
     <?php

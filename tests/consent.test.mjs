@@ -104,7 +104,7 @@ test('Socialista queues denied defaults and only reopens Google CMP on request',
   assert.doesNotMatch(php,/data-one-cookieyes/);
   const window={};
   let click,opened=0;
-  const footer={hidden:true,querySelector:()=>({addEventListener:(_,fn)=>{click=fn;}})};
+  const footer={addEventListener:(_,fn)=>{click=fn;}};
   const document={getElementById:()=>footer};
   for(const id of ['one-socialista-defaults','one-privacy-control']){
     vm.runInNewContext(php.split('<script id="'+id+'">')[1].split('</script>')[0],{window,document});
@@ -113,10 +113,13 @@ test('Socialista queues denied defaults and only reopens Google CMP on request',
   assert.equal(command,'consent');
   assert.equal(phase,'default');
   for(const k of ['ad_storage','ad_personalization','ad_user_data','analytics_storage'])assert.equal(defaults[k],'denied');
-  assert.equal(footer.hidden,true);
+  let prevented=false;
+  const event={preventDefault(){prevented=true;}};
+  click(event);
+  assert.equal(prevented,false);
   window.googlefc.showRevocationMessage=()=>opened++;
   window.googlefc.callbackQueue[0].CONSENT_API_READY();
-  assert.equal(footer.hidden,false);
+  assert.equal(footer.textContent,'Ρυθμίσεις απορρήτου');
   assert.equal(opened,0);
-  click();assert.equal(opened,1);
+  click(event);assert.equal(opened,1);assert.equal(prevented,true);
 });
