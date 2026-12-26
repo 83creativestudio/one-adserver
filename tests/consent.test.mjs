@@ -17,7 +17,7 @@ function page(cookie,ad=google){
     matchMedia:()=>({matches:true,addEventListener(){}}),
     setTimeout(fn){timers.add(fn);return fn;},
     clearTimeout(fn){timers.delete(fn);},
-    getCkyConsent:()=>cookie,
+    ...(cookie ? {getCkyConsent:()=>cookie} : {}),
     __tcfapi(command,version,callback){
       assert.equal(command,'addEventListener');assert.equal(version,2);tc=callback;
     },
@@ -83,4 +83,40 @@ test('a direct turn can render immediately while Google consent is pending',asyn
   const p=page(accept,{provider:'one',imageUrl:'https://ads.example/asset'});
   assert.deepEqual((await p.add()).nodes,['a']);
   assert.equal(p.loaders.length,1);assert.equal(p.window.adsbygoogle,undefined);
+});
+
+test('Google CMP alone handles consent, rejection and subsequent rotation',async()=>{
+  const p=page();
+  assert.equal(p.loaders.length,1);
+  const slot=await p.add();
+  assert.deepEqual(slot.nodes,[]);
+  p.consent({...yes,purpose:{consents:{1:false}}});
+  await tick();
+  assert.equal(slot.hidden,true);
+  assert.doesNotMatch(p.requests[1],/tag=/);
+  p.consent(yes);
+  assert.deepEqual((await p.add()).nodes,['ins']);
+  assert.equal(p.window.adsbygoogle.length,1);
+});
+
+test('Socialista queues denied defaults and only reopens Google CMP on request',()=>{
+  const php=readFileSync(new URL('../deploy/socialista/mu-plugins/one-shop-placements.php',import.meta.url),'utf8');
+  assert.doesNotMatch(php,/data-one-cookieyes/);
+  const window={};
+  let click,opened=0;
+  const footer={hidden:true,querySelector:()=>({addEventListener:(_,fn)=>{click=fn;}})};
+  const document={getElementById:()=>footer};
+  for(const id of ['one-socialista-defaults','one-privacy-control']){
+    vm.runInNewContext(php.split('<script id="'+id+'">')[1].split('</script>')[0],{window,document});
+  }
+  const [command,phase,defaults]=Array.from(window.dataLayer[0]);
+  assert.equal(command,'consent');
+  assert.equal(phase,'default');
+  for(const k of ['ad_storage','ad_personalization','ad_user_data','analytics_storage'])assert.equal(defaults[k],'denied');
+  assert.equal(footer.hidden,true);
+  window.googlefc.showRevocationMessage=()=>opened++;
+  window.googlefc.callbackQueue[0].CONSENT_API_READY();
+  assert.equal(footer.hidden,false);
+  assert.equal(opened,0);
+  click();assert.equal(opened,1);
 });

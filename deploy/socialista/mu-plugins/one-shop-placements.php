@@ -5,13 +5,44 @@
  */
 defined('ABSPATH') || exit;
 // Start the publisher consent flow even on pages with no eligible Google turn.
-// CookieYes runs in the head. Require its advertising choice before Google loads.
+// Queue defaults before Site Kit. Google CMP owns updates for ads and analytics.
 add_action('wp_head', static function () {
     if (is_preview() || is_feed() || is_admin()) return;
     ?>
-<script async id="one-socialista-consent" data-one-client="ca-pub-5345668671303837" data-one-cookieyes="required" src="https://adserver.onedigital.com.cy/ad.js?v=6"></script>
+<script id="one-socialista-defaults">
+window.dataLayer = window.dataLayer || [];
+function gtag(){window.dataLayer.push(arguments);}
+gtag('consent', 'default', {
+    ad_storage:'denied', ad_user_data:'denied', ad_personalization:'denied',
+    analytics_storage:'denied', wait_for_update:1500
+});
+</script>
+<script async id="one-socialista-consent" data-one-client="ca-pub-5345668671303837" src="https://adserver.onedigital.com.cy/ad.js?v=6"></script>
     <?php
-}, 99);
+}, -100);
+
+// Keep the privacy control independent of the inventory page restrictions.
+add_action('wp_footer', static function () {
+    if (is_preview() || is_feed() || is_admin()) return;
+    ?>
+<div id="one-privacy-footer" hidden style="background:#202020;text-align:center;padding:8px 0">
+    <button type="button" style="background:transparent;color:#fff;text-decoration:underline;border:0;padding:12px;cursor:pointer">Ρυθμίσεις απορρήτου</button>
+</div>
+<script id="one-privacy-control">
+(function(){
+    const footer = document.getElementById('one-privacy-footer');
+    const fc = window.googlefc = window.googlefc || {};
+    (fc.callbackQueue = fc.callbackQueue || []).push({CONSENT_API_READY:function(){
+        if (typeof fc.showRevocationMessage !== 'function') return;
+        footer.querySelector('button').addEventListener('click', function(){
+            fc.showRevocationMessage();
+        });
+        footer.hidden = false;
+    }});
+})();
+</script>
+    <?php
+}, 15);
 add_action('wp_footer', static function () {
     if ((!is_front_page() && !is_singular('post')) || is_preview() || is_feed()) return;
     ?>
